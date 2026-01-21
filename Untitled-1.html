@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flowers Spelling 'I Like You' with Falling Dogs</title>
+<style>
+    html, body {
+        margin:0;
+        padding:0;
+        overflow:hidden;
+        height:100%;
+        width:100%;
+        background: linear-gradient(to bottom, #87CEEB, #98FB98);
+        display:flex;
+        justify-content:center;
+        align-items:center;
+    }
+    canvas { display:block; }
+    #startBtn {
+        position: absolute; 
+        top: 50%; 
+        left: 50%; 
+        transform: translate(-50%, -50%);
+        padding: 1em 2em; 
+        font-size: 1.2em;
+        cursor: pointer;
+        background: #ff88aa;
+        border: none;
+        border-radius: 10px;
+        color: white;
+        z-index: 10;
+    }
+</style>
+</head>
+<body>
+
+<audio id="bgMusic" loop preload="auto">
+    <source src="I like you.mp3" type="audio/mpeg">
+</audio>
+
+<button id="startBtn">Start Music & Flowers</button>
+<canvas id="flowerCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('flowerCanvas');
+const ctx = canvas.getContext('2d');
+
+let canvasWidth = window.innerWidth;
+let canvasHeight = window.innerHeight;
+canvas.width = canvasWidth;
+canvas.height = canvasHeight;
+
+const bgMusic = document.getElementById("bgMusic");
+const startBtn = document.getElementById("startBtn");
+
+let animationStarted = false;
+let currentLetterIndex = 0;
+let animationStep = 0;
+const stepsPerLetter = 120;
+const letterGroups = [];
+const fallingFlowers = [];
+const bigFlowers = [];
+let fallingDogs = [];
+let isSpellingDone = false;
+const maxFallingFlowers = 50;
+
+// Dog image
+const dogImg = new Image();
+dogImg.src = "dog.png";
+
+// ------------------
+// Letter patterns
+const letterPatterns = {
+'I': [[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0]],
+'L': [[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[1,1,1,1,1]],
+'K': [[1,0,0,0,1],[1,0,0,1,0],[1,0,1,0,0],[1,1,0,0,0],[1,0,1,0,0],[1,0,0,1,0],[1,0,0,0,1]],
+'E': [[1,1,1,1,1],[1,0,0,0,0],[1,0,0,0,0],[1,1,1,1,0],[1,0,0,0,0],[1,0,0,0,0],[1,1,1,1,1]],
+'Y': [[1,0,0,0,1],[0,1,0,1,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0]],
+'O': [[0,1,1,1,0],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[0,1,1,1,0]],
+'U': [[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[1,0,0,0,1],[0,1,1,1,0]]
+};
+
+const lines = ["I","LIKE","YOU"];
+const letterSpacing = canvasWidth*0.1;
+const lineHeight = canvasHeight*0.03;
+const lineSpacing = canvasHeight*0.15;
+const startY = canvasHeight*0.05;
+
+// ------------------
+// Prepare letters
+let yOffset = startY;
+for(let line of lines){
+    const lineWidth = line.length*(5*lineHeight)+(line.length-1)*letterSpacing;
+    let xOffset = (canvas.width - lineWidth)/2;
+
+    for(let char of line){
+        const pattern = letterPatterns[char];
+        const letterFlowers = [];
+        for(let r=0;r<pattern.length;r++){
+            for(let c=0;c<pattern[r].length;c++){
+                if(pattern[r][c]){
+                    letterFlowers.push({
+                        x: xOffset + c*lineHeight,
+                        y: yOffset + r*lineHeight,
+                        petalColor: `hsl(${Math.random()*360},70%,60%)`,
+                        centerColor: `hsl(${Math.random()*360},80%,50%)`,
+                        stemProgress:0,
+                        petalProgress:0,
+                        centerProgress:0
+                    });
+                }
+            }
+        }
+        letterGroups.push(letterFlowers);
+        xOffset += letterSpacing;
+    }
+    yOffset += lineSpacing;
+}
+
+// ------------------
+// Draw functions
+function drawFlower(f,p){
+    const {x,y,petalColor,centerColor} = f;
+    f.stemProgress = Math.min(p*0.3,1);
+    ctx.strokeStyle='#228B22';
+    ctx.lineWidth=canvasHeight*0.006;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(x,y+canvasHeight*0.08*f.stemProgress);
+    ctx.stroke();
+
+    if(p>0.3){
+        f.petalProgress=Math.min((p-0.3)/0.5,1);
+        ctx.fillStyle=petalColor;
+        for(let i=0;i<6;i++){
+            const a=i*Math.PI/3;
+            ctx.beginPath();
+            ctx.arc(x+Math.cos(a)*canvasHeight*0.015, y-Math.sin(a)*canvasHeight*0.015, canvasHeight*0.012*f.petalProgress,0,Math.PI*2);
+            ctx.fill();
+        }
+    }
+
+    if(p>0.8){
+        f.centerProgress=Math.min((p-0.8)/0.2,1);
+        ctx.fillStyle=centerColor;
+        ctx.beginPath();
+        ctx.arc(x,y,canvasHeight*0.008*f.centerProgress,0,Math.PI*2);
+        ctx.fill();
+    }
+}
+
+// ------------------
+// Falling objects
+function updateFallingFlowers(){
+    if(fallingFlowers.length<maxFallingFlowers && Math.random()<0.1){
+        fallingFlowers.push({
+            x: Math.random()*canvas.width,
+            y:-50,
+            speed:canvasHeight*0.005+Math.random()*canvasHeight*0.005,
+            sway:Math.random()*Math.PI*2,
+            petalColor:'#FF0000',
+            centerColor:'#8B0000',
+            size:1
+        });
+    }
+    fallingFlowers.forEach(f=>{
+        f.y+=f.speed;
+        f.x+=Math.sin(f.sway)*0.5;
+        f.sway+=0.1;
+    });
+    for(let i=fallingFlowers.length-1;i>=0;i--){
+        if(fallingFlowers[i].y>canvas.height+50) fallingFlowers.splice(i,1);
+    }
+
+    // Big flowers
+    if(bigFlowers.length<5 && Math.random()<0.01){
+        bigFlowers.push({
+            x: Math.random()*canvas.width,
+            y:-80,
+            speed:canvasHeight*0.003+Math.random()*canvasHeight*0.003,
+            sway:Math.random()*Math.PI*2,
+            petalColor:`hsl(${Math.random()*360},70%,60%)`,
+            centerColor:`hsl(${Math.random()*360},80%,50%)`,
+            size:2
+        });
+    }
+    bigFlowers.forEach(f=>{
+        f.y += f.speed;
+        f.x += Math.sin(f.sway)*0.3;
+        f.sway += 0.05;
+    });
+    for(let i=bigFlowers.length-1;i>=0;i--){
+        if(bigFlowers[i].y>canvas.height+100) bigFlowers.splice(i,1);
+    }
+}
+
+function drawFallingFlower(f){
+    const {x,y,petalColor,centerColor,size=1} = f;
+    ctx.strokeStyle='#228B22';
+    ctx.lineWidth=canvasHeight*0.004*size;
+    ctx.beginPath();
+    ctx.moveTo(x,y);
+    ctx.lineTo(x,y+canvasHeight*0.06*size);
+    ctx.stroke();
+
+    ctx.fillStyle=petalColor;
+    for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        ctx.beginPath();
+        ctx.arc(x+Math.cos(a)*canvasHeight*0.015*size, y-Math.sin(a)*canvasHeight*0.015*size, canvasHeight*0.012*size,0,Math.PI*2);
+        ctx.fill();
+    }
+
+    ctx.fillStyle=centerColor;
+    ctx.beginPath();
+    ctx.arc(x,y,canvasHeight*0.008*size,0,Math.PI*2);
+    ctx.fill();
+}
+
+// ------------------
+// Dogs
+function updateFallingDogs(){
+    if(fallingDogs.length<5 && Math.random()<0.01){
+        fallingDogs.push({
+            x: Math.random()*canvas.width,
+            y:-100,
+            speed:canvasHeight*0.002+Math.random()*canvasHeight*0.003,
+            sway:Math.random()*Math.PI*2,
+            rotation:Math.random()*Math.PI/4,
+            size:canvasHeight*0.08 + Math.random()*canvasHeight*0.05
+        });
+    }
+
+    fallingDogs.forEach(dog=>{
+        dog.y += dog.speed;
+        dog.x += Math.sin(dog.sway)*1;
+        dog.sway += 0.02;
+        dog.rotation += 0.01;
+    });
+
+    for(let i=fallingDogs.length-1;i>=0;i--){
+        if(fallingDogs[i].y>canvas.height+100) fallingDogs.splice(i,1);
+    }
+}
+
+function drawFallingDogs(){
+    fallingDogs.forEach(dog=>{
+        ctx.save();
+        ctx.translate(dog.x,dog.y);
+        ctx.rotate(dog.rotation);
+        ctx.drawImage(dogImg,-dog.size/2,-dog.size/2,dog.size,dog.size);
+        ctx.restore();
+    });
+}
+
+// ------------------
+// Animation loop
+function animate(){
+    if(!animationStarted) return;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    for(let i=0;i<currentLetterIndex;i++){
+        letterGroups[i].forEach(f=>drawFlower(f,1));
+    }
+
+    if(!isSpellingDone){
+        const progress = animationStep/stepsPerLetter;
+        letterGroups[currentLetterIndex]?.forEach(f=>drawFlower(f,progress));
+        animationStep++;
+        if(animationStep>stepsPerLetter){
+            animationStep=0;
+            currentLetterIndex++;
+        }
+        if(currentLetterIndex>=letterGroups.length) isSpellingDone=true;
+    } else {
+        updateFallingFlowers();
+        fallingFlowers.forEach(drawFallingFlower);
+        bigFlowers.forEach(drawFallingFlower);
+        updateFallingDogs();
+        drawFallingDogs();
+    }
+
+    requestAnimationFrame(animate);
+}
+
+// ------------------
+// Start button (touch + click)
+function startAnimation(){
+    bgMusic.volume=0.4;
+    bgMusic.play().catch(err=>console.log("Audio blocked:",err));
+    animationStarted = true;
+    startBtn.style.display="none";
+    animate();
+}
+startBtn.addEventListener("click", startAnimation);
+startBtn.addEventListener("touchstart", startAnimation);
+</script>
+</body>
+</html>
